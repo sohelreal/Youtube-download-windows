@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
@@ -7,6 +8,7 @@ using System.Net.Http;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Web;
 
 namespace CleanTubeTurbo
 {
@@ -30,6 +32,7 @@ namespace CleanTubeTurbo
     {
         private const string YtDlpUrl = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe";
         private const string DenoZipUrl = "https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip";
+        private const string Aria2ZipUrl = "https://github.com/aria2/aria2/releases/download/release-1.37.0/aria2-1.37.0-win-64bit-build1.zip";
         private const string FfmpegPrimaryUrl = "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip";
         private const string FfmpegFallbackUrl = "https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip";
 
@@ -42,7 +45,7 @@ namespace CleanTubeTurbo
             {
                 Timeout = TimeSpan.FromMinutes(10)
             };
-            client.DefaultRequestHeaders.UserAgent.ParseAdd("CleanTubeTurbo/5.0");
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("CleanTubeTurbo/6.0");
             return client;
         }
 
@@ -52,26 +55,28 @@ namespace CleanTubeTurbo
             "tools"
         );
 
+        // Saves directly to the user's Windows Downloads folder by default
         public static string DownloadsDir => Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-            "Downloads",
-            "CleanTube"
+            "Downloads"
         );
 
         public static string YtDlpPath => Path.Combine(ToolsDir, "yt-dlp.exe");
         public static string DenoPath => Path.Combine(ToolsDir, "deno.exe");
+        public static string Aria2Path => Path.Combine(ToolsDir, "aria2c.exe");
         public static string FfmpegPath => Path.Combine(ToolsDir, "ffmpeg.exe");
 
         public static bool AreToolsReady =>
-            File.Exists(YtDlpPath) && File.Exists(DenoPath) && File.Exists(FfmpegPath);
+            File.Exists(YtDlpPath) &&
+            File.Exists(DenoPath) &&
+            File.Exists(Aria2Path) &&
+            File.Exists(FfmpegPath);
 
-        /// <summary>
-        /// Strips playlist/tracking parameters so yt-dlp extracts the single video 2x-3x faster.
-        /// </summary>
         public static string NormalizeVideoUrl(string rawUrl)
         {
             if (string.IsNullOrWhiteSpace(rawUrl)) return rawUrl;
-            if (!Uri.TryCreate(rawUrl.Trim(), UriKind.Absolute, out var uri)) return rawUrl.Trim();
+            string trimmed = rawUrl.Trim();
+            if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri)) return trimmed;
 
             string host = uri.Host.ToLowerInvariant();
             if (host.Contains("youtu.be"))
@@ -89,13 +94,13 @@ namespace CleanTubeTurbo
                         return $"https://www.youtube.com/watch?v={id}";
                 }
 
-                var query = System.Web.HttpUtility.ParseQueryString(uri.Query);
+                var query = HttpUtility.ParseQueryString(uri.Query);
                 string? v = query["v"];
                 if (!string.IsNullOrEmpty(v))
                     return $"https://www.youtube.com/watch?v={v}";
             }
 
-            return rawUrl.Trim();
+            return trimmed;
         }
 
         public static void PrewarmToolsInBackground()
@@ -125,15 +130,16 @@ namespace CleanTubeTurbo
 
                 int pYt = File.Exists(YtDlpPath) ? 100 : 0;
                 int pDeno = File.Exists(DenoPath) ? 100 : 0;
+                int pAria = File.Exists(Aria2Path) ? 100 : 0;
                 int pFfmpeg = File.Exists(FfmpegPath) ? 100 : 0;
 
                 void UpdateSetupProgress(string stage)
                 {
-                    int overall = (pYt + pDeno + pFfmpeg) / 3;
-                    reportProgress($"One-time engine setup ({overall}%): {stage}", overall);
+                    int overall = (pYt + pDeno + pAria + pFfmpeg) / 4;
+                    reportProgress($"One-time fast engine setup ({overall}%): {stage}", overall);
                 }
 
-                var tasks = new System.Collections.Generic.List<Task>();
+                var tasks = new List<Task>();
 
                 if (!File.Exists(YtDlpPath))
                 {
@@ -152,32 +158,44 @@ namespace CleanTubeTurbo
                 {
                     tasks.Add(Task.Run(async () =>
                     {
-                        string tempDenoZip = Path.Combine(ToolsDir, "deno_win64.zip");
+                        string tempZip = Path.Combine(ToolsDir, "deno_win64.zip");
                         try
                         {
-                            await DownloadFileAsync(DenoZipUrl, tempDenoZip, pct =>
+                            await DownloadFileAsync(DenoZipUrl, tempZip, pct =>
                             {
                                 pDeno = (int)(pct * 0.9);
-                                UpdateSetupProgress("downloading JS runtime (Deno)...");
+                                UpdateSetupProgress("downloading Deno runtime...");
                             }, ct);
 
-                            using var archive = ZipFile.OpenRead(tempDenoZip);
-                            foreach (var entry in archive.Entries)
-                            {
-                                if (entry.Name.Equals("deno.exe", StringComparison.OrdinalIgnoreCase))
-                                {
-                                    entry.ExtractToFile(DenoPath, overwrite: true);
-                                    break;
-                                }
-                            }
+                            ExtractSingleBinary(tempZip, "deno.exe", DenoPath);
                             pDeno = 100;
                         }
                         finally
                         {
-                            if (File.Exists(tempDenoZip))
+                            TryDelete(tempZip);
+                        }
+                    }, ct));
+                }
+
+                if (!File.Exists(Aria2Path))
+                {
+                    tasks.Add(Task.Run(async () =>
+                    {
+                        string tempZip = Path.Combine(ToolsDir, "aria2_win64.zip");
+                        try
+                        {
+                            await DownloadFileAsync(Aria2ZipUrl, tempZip, pct =>
                             {
-                                try { File.Delete(tempDenoZip); } catch { }
-                            }
+                                pAria = (int)(pct * 0.9);
+                                UpdateSetupProgress("downloading 16x accelerator (aria2c)...");
+                            }, ct);
+
+                            ExtractSingleBinary(tempZip, "aria2c.exe", Aria2Path);
+                            pAria = 100;
+                        }
+                        finally
+                        {
+                            TryDelete(tempZip);
                         }
                     }, ct));
                 }
@@ -186,12 +204,12 @@ namespace CleanTubeTurbo
                 {
                     tasks.Add(Task.Run(async () =>
                     {
-                        string tempFfmpegZip = Path.Combine(ToolsDir, "ffmpeg_win64.zip");
+                        string tempZip = Path.Combine(ToolsDir, "ffmpeg_win64.zip");
                         try
                         {
                             try
                             {
-                                await DownloadFileAsync(FfmpegPrimaryUrl, tempFfmpegZip, pct =>
+                                await DownloadFileAsync(FfmpegPrimaryUrl, tempZip, pct =>
                                 {
                                     pFfmpeg = (int)(pct * 0.85);
                                     UpdateSetupProgress("downloading FFmpeg...");
@@ -199,7 +217,7 @@ namespace CleanTubeTurbo
                             }
                             catch
                             {
-                                await DownloadFileAsync(FfmpegFallbackUrl, tempFfmpegZip, pct =>
+                                await DownloadFileAsync(FfmpegFallbackUrl, tempZip, pct =>
                                 {
                                     pFfmpeg = (int)(pct * 0.85);
                                     UpdateSetupProgress("downloading FFmpeg (mirror)...");
@@ -207,33 +225,43 @@ namespace CleanTubeTurbo
                             }
 
                             UpdateSetupProgress("extracting FFmpeg...");
-                            using var archive = ZipFile.OpenRead(tempFfmpegZip);
-                            foreach (var entry in archive.Entries)
-                            {
-                                if (entry.Name.Equals("ffmpeg.exe", StringComparison.OrdinalIgnoreCase))
-                                {
-                                    entry.ExtractToFile(FfmpegPath, overwrite: true);
-                                    break;
-                                }
-                            }
+                            ExtractSingleBinary(tempZip, "ffmpeg.exe", FfmpegPath);
                             pFfmpeg = 100;
                         }
                         finally
                         {
-                            if (File.Exists(tempFfmpegZip))
-                            {
-                                try { File.Delete(tempFfmpegZip); } catch { }
-                            }
+                            TryDelete(tempZip);
                         }
                     }, ct));
                 }
 
                 await Task.WhenAll(tasks);
-                reportProgress("Engine ready!", 100);
+                reportProgress("Fast download engine ready!", 100);
             }
             finally
             {
                 ToolsLock.Release();
+            }
+        }
+
+        private static void ExtractSingleBinary(string zipPath, string exeName, string destPath)
+        {
+            using var archive = ZipFile.OpenRead(zipPath);
+            foreach (var entry in archive.Entries)
+            {
+                if (entry.Name.Equals(exeName, StringComparison.OrdinalIgnoreCase))
+                {
+                    entry.ExtractToFile(destPath, overwrite: true);
+                    return;
+                }
+            }
+        }
+
+        private static void TryDelete(string path)
+        {
+            if (File.Exists(path))
+            {
+                try { File.Delete(path); } catch { }
             }
         }
 
@@ -298,6 +326,7 @@ namespace CleanTubeTurbo
         public static async Task DownloadMediaAsync(
             string rawVideoUrl,
             DownloadPreset preset,
+            string? cookiesFilePath,
             Action<string, int> reportProgress,
             CancellationToken ct)
         {
@@ -307,14 +336,60 @@ namespace CleanTubeTurbo
             Directory.CreateDirectory(DownloadsDir);
             string outputTemplate = Path.Combine(DownloadsDir, $"%(title).120B [{preset.Label}].%(ext)s");
 
-            // 2026 yt-dlp high-speed configuration:
-            // - Uses Deno JS runtime to solve YouTube EJS challenges (prevents 403 & throttling)
-            // - Uses 8 concurrent fragments (-N 8) without artificial chunk-size throttling
+            // First try with 16-connection aria2c accelerator for maximum bandwidth saturation
+            if (File.Exists(Aria2Path))
+            {
+                var (ok, err) = await RunYtDlpProcessAsync(videoUrl, preset, outputTemplate, cookiesFilePath, useAria2: true, reportProgress, ct);
+                if (ok || ct.IsCancellationRequested)
+                {
+                    if (ct.IsCancellationRequested) throw new OperationCanceledException();
+                    reportProgress($"Saved {preset.Label} to Downloads folder!", 100);
+                    return;
+                }
+
+                // If aria2c encountered a stream-specific issue (e.g. HLS-only stream), retry seamlessly with native multi-fragment downloader
+                reportProgress($"Switching to native stream mode ({preset.Label})...", 5);
+                var (okFallback, fallbackErr) = await RunYtDlpProcessAsync(videoUrl, preset, outputTemplate, cookiesFilePath, useAria2: false, reportProgress, ct);
+                if (!okFallback)
+                {
+                    throw new Exception(string.IsNullOrWhiteSpace(fallbackErr) ? err : fallbackErr);
+                }
+            }
+            else
+            {
+                var (ok, err) = await RunYtDlpProcessAsync(videoUrl, preset, outputTemplate, cookiesFilePath, useAria2: false, reportProgress, ct);
+                if (!ok)
+                {
+                    throw new Exception(err);
+                }
+            }
+
+            reportProgress($"Saved {preset.Label} to Downloads folder!", 100);
+        }
+
+        private static async Task<(bool Success, string ErrorMessage)> RunYtDlpProcessAsync(
+            string videoUrl,
+            DownloadPreset preset,
+            string outputTemplate,
+            string? cookiesFilePath,
+            bool useAria2,
+            Action<string, int> reportProgress,
+            CancellationToken ct)
+        {
+            string cookieFlag = !string.IsNullOrWhiteSpace(cookiesFilePath) && File.Exists(cookiesFilePath)
+                ? $"--cookies \"{cookiesFilePath}\" "
+                : "";
+
+            string accelFlags = useAria2
+                ? $"--downloader \"{Aria2Path}\" --downloader-args \"aria2c:-x 16 -s 16 -k 1M --file-allocation=none --console-log-level=warn --summary-interval=1\" "
+                : "--concurrent-fragments 16 ";
+
             string baseFlags =
                 $"--js-runtimes \"deno:{DenoPath}\" " +
                 $"--ffmpeg-location \"{ToolsDir}\" " +
-                $"--concurrent-fragments 8 --retries 5 --fragment-retries 5 " +
-                $"--no-part --no-playlist --no-mtime --no-warnings --force-overwrites --newline";
+                cookieFlag +
+                accelFlags +
+                "--retries 5 --fragment-retries 5 --no-part --no-playlist --no-mtime --no-warnings --force-overwrites --newline";
 
             string args;
             if (preset.IsAudio)
@@ -337,7 +412,7 @@ namespace CleanTubeTurbo
                     $"-o \"{outputTemplate}\" \"{videoUrl}\"";
             }
 
-            reportProgress($"Connecting to YouTube ({preset.Label})...", 2);
+            reportProgress($"Fetching {preset.Label}...", 2);
 
             var psi = new ProcessStartInfo
             {
@@ -355,8 +430,9 @@ namespace CleanTubeTurbo
                 try { if (!proc.HasExited) proc.Kill(entireProcessTree: true); } catch { }
             });
 
-            var pctRegex = new Regex(@"(\d{1,3}(?:\.\d+)?)%", RegexOptions.Compiled);
-            var speedRegex = new Regex(@"at\s+([^\s]+/s)", RegexOptions.Compiled);
+            // Matches both yt-dlp ([download] 45.2% ... at 12.5MiB/s) and aria2c ((45%) CN:16 DL:12.5MiB)
+            var ytPctRegex = new Regex(@"\[download\]\s+(\d{1,3}(?:\.\d+)?)%(?:.*?at\s+([^\s]+/s))?", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+            var ariaPctRegex = new Regex(@"\(\s*(\d{1,3})%\).*?DL:([^\s\]]+)", RegexOptions.Compiled);
             string lastError = "";
 
             var stdoutTask = Task.Run(async () =>
@@ -366,18 +442,26 @@ namespace CleanTubeTurbo
                 {
                     if (string.IsNullOrWhiteSpace(line)) continue;
 
-                    if (line.Contains("[download]", StringComparison.OrdinalIgnoreCase))
+                    var ytMatch = ytPctRegex.Match(line);
+                    if (ytMatch.Success && double.TryParse(ytMatch.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double ytPct))
                     {
-                        var pctMatch = pctRegex.Match(line);
-                        if (pctMatch.Success && double.TryParse(pctMatch.Groups[1].Value, CultureInfo.InvariantCulture, out double pct))
-                        {
-                            var speedMatch = speedRegex.Match(line);
-                            string speed = speedMatch.Success ? $" • {speedMatch.Groups[1].Value}" : "";
-                            reportProgress($"Downloading {preset.Label} • {(int)pct}%{speed}", (int)Math.Clamp(pct, 0, 100));
-                        }
+                        int pct = (int)Math.Clamp(ytPct, 0, 100);
+                        string speed = ytMatch.Groups[2].Success ? $" • {ytMatch.Groups[2].Value}" : "";
+                        reportProgress($"Downloading {preset.Label}{speed}", pct);
+                        continue;
                     }
-                    else if (line.Contains("[Merger]", StringComparison.OrdinalIgnoreCase) ||
-                             line.Contains("[ExtractAudio]", StringComparison.OrdinalIgnoreCase))
+
+                    var ariaMatch = ariaPctRegex.Match(line);
+                    if (ariaMatch.Success && int.TryParse(ariaMatch.Groups[1].Value, out int ariaPct))
+                    {
+                        int pct = Math.Clamp(ariaPct, 0, 100);
+                        string speed = ariaMatch.Groups[2].Success ? $" • {ariaMatch.Groups[2].Value}/s" : "";
+                        reportProgress($"Downloading {preset.Label}{speed}", pct);
+                        continue;
+                    }
+
+                    if (line.Contains("[Merger]", StringComparison.OrdinalIgnoreCase) ||
+                        line.Contains("[ExtractAudio]", StringComparison.OrdinalIgnoreCase))
                     {
                         reportProgress($"Finalizing {preset.Label}...", 97);
                     }
@@ -401,17 +485,17 @@ namespace CleanTubeTurbo
 
             if (ct.IsCancellationRequested)
             {
-                throw new OperationCanceledException();
+                return (false, "Cancelled");
             }
 
             if (proc.ExitCode != 0)
             {
-                throw new Exception(string.IsNullOrWhiteSpace(lastError)
-                    ? $"yt-dlp exited with code {proc.ExitCode}."
+                return (false, string.IsNullOrWhiteSpace(lastError)
+                    ? $"Download exited with code {proc.ExitCode}."
                     : lastError);
             }
 
-            reportProgress($"Saved {preset.Label} to Downloads\\CleanTube", 100);
+            return (true, "");
         }
     }
 }
