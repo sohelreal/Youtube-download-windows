@@ -45,7 +45,7 @@ namespace CleanTubeTurbo
             {
                 Timeout = TimeSpan.FromMinutes(10)
             };
-            client.DefaultRequestHeaders.UserAgent.ParseAdd("CleanTubeTurbo/6.0");
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("CleanTubeTurbo/6.1");
             return client;
         }
 
@@ -430,7 +430,6 @@ namespace CleanTubeTurbo
                 try { if (!proc.HasExited) proc.Kill(entireProcessTree: true); } catch { }
             });
 
-            // Matches both yt-dlp ([download] 45.2% ... at 12.5MiB/s) and aria2c ((45%) CN:16 DL:12.5MiB)
             var ytPctRegex = new Regex(@"\[download\]\s+(\d{1,3}(?:\.\d+)?)%(?:.*?at\s+([^\s]+/s))?", RegexOptions.Compiled | RegexOptions.IgnoreCase);
             var ariaPctRegex = new Regex(@"\(\s*(\d{1,3})%\).*?DL:([^\s\]]+)", RegexOptions.Compiled);
             string lastError = "";

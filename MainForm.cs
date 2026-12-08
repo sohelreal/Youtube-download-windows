@@ -508,7 +508,6 @@ namespace CleanTubeTurbo
             string currentUrl = core?.Source ?? "";
             if (core == null || string.IsNullOrWhiteSpace(currentUrl)) return currentUrl;
 
-            // If user is scrolling a Facebook Group / Page / Profile feed, grab the visible playing video's post link!
             if (currentUrl.Contains("facebook.com", StringComparison.OrdinalIgnoreCase) &&
                 !IsDirectFacebookVideoUrl(currentUrl))
             {
@@ -768,7 +767,6 @@ namespace CleanTubeTurbo
 
                 sharedEnv = await CoreWebView2Environment.CreateAsync(null, userDataFolder, options);
 
-                // Open YouTube as Tab 1 and Facebook as Tab 2 by default
                 await AddTabAsync("https://www.youtube.com", "YouTube", switchToTab: true);
                 await AddTabAsync("https://www.facebook.com", "Facebook", switchToTab: false);
             }
@@ -910,7 +908,6 @@ namespace CleanTubeTurbo
             core.Settings.IsZoomControlEnabled = true;
             core.Settings.AreBrowserAcceleratorKeysEnabled = true;
 
-            // Block ad network requests ONLY on YouTube so Facebook login/media stays 100% intact
             string[] ytAdFilters =
             {
                 "*://*.doubleclick.net/*",
@@ -1076,7 +1073,6 @@ namespace CleanTubeTurbo
   const isYouTube = location.hostname.includes('youtube.com');
   const isFacebook = location.hostname.includes('facebook.com');
 
-  // 1. Middle-click & Ctrl+Click any link -> Open in New Tab
   document.addEventListener('auxclick', (e) => {{
     if (e.button !== 1) return;
     const a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
@@ -1097,7 +1093,6 @@ namespace CleanTubeTurbo
     }}
   }}, true);
 
-  // 2. YouTube-only Ad Blocker & SponsorBlock
   if (isYouTube) {{
     const style = document.createElement('style');
     style.id = 'cleantube-turbo-css';
@@ -1206,7 +1201,6 @@ namespace CleanTubeTurbo
     }}, 800);
   }}
 
-  // 3. Facebook Group / Page / Profile / Reels Video Detector & One-Click Overlay
   if (isFacebook) {{
     function findPostVideoUrl(videoEl) {{
       if (location.pathname.includes('/reel/') ||
@@ -1236,7 +1230,6 @@ namespace CleanTubeTurbo
       const playing = videos.find(v => !v.paused && v.offsetHeight > 80);
       if (playing) return findPostVideoUrl(playing);
 
-      // Otherwise find the video closest to viewport center
       const centerY = window.innerHeight / 2;
       let best = null;
       let bestDist = Infinity;

@@ -1,4 +1,5 @@
 using System;
+using System.ComponentModel;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
@@ -9,7 +10,11 @@ namespace CleanTubeTurbo
     {
         private int _value;
         private string _overlayText = "0%";
+        private Color _fillColor = Color.FromArgb(0, 184, 92);
+        private Color _trackColor = Color.FromArgb(40, 40, 40);
 
+        [Browsable(false)]
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
         public int Value
         {
             get => _value;
@@ -25,6 +30,8 @@ namespace CleanTubeTurbo
             }
         }
 
+        [Browsable(false)]
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
         public string OverlayText
         {
             get => _overlayText;
@@ -38,8 +45,35 @@ namespace CleanTubeTurbo
             }
         }
 
-        public Color FillColor { get; set; } = Color.FromArgb(0, 184, 92);
-        public Color TrackColor { get; set; } = Color.FromArgb(40, 40, 40);
+        [Browsable(false)]
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public Color FillColor
+        {
+            get => _fillColor;
+            set
+            {
+                if (_fillColor != value)
+                {
+                    _fillColor = value;
+                    Invalidate();
+                }
+            }
+        }
+
+        [Browsable(false)]
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public Color TrackColor
+        {
+            get => _trackColor;
+            set
+            {
+                if (_trackColor != value)
+                {
+                    _trackColor = value;
+                    Invalidate();
+                }
+            }
+        }
 
         public ModernProgressBar()
         {
@@ -62,16 +96,16 @@ namespace CleanTubeTurbo
             var rect = new Rectangle(0, 0, Width - 1, Height - 1);
             if (rect.Width <= 2 || rect.Height <= 2) return;
 
-            using var trackBrush = new SolidBrush(TrackColor);
+            using var trackBrush = new SolidBrush(_trackColor);
             using var borderPen = new Pen(Color.FromArgb(62, 62, 62), 1f);
             FillRoundedRect(g, trackBrush, rect, 6);
             DrawRoundedRect(g, borderPen, rect, 6);
 
             if (_value > 0)
             {
-                int fillWidth = Math.Max(8, (int)((rect.Width) * (_value / 100.0)));
+                int fillWidth = Math.Max(8, (int)(rect.Width * (_value / 100.0)));
                 var fillRect = new Rectangle(rect.X, rect.Y, Math.Min(fillWidth, rect.Width), rect.Height);
-                using var fillBrush = new SolidBrush(FillColor);
+                using var fillBrush = new SolidBrush(_fillColor);
                 FillRoundedRect(g, fillBrush, fillRect, 6);
             }
 
