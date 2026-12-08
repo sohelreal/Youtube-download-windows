@@ -26,7 +26,7 @@ namespace CleanTubeTurbo
         private sealed class DarkMenuColors : ProfessionalColorTable
         {
             public override Color MenuItemSelected => Color.FromArgb(48, 48, 48);
-            public override Color MenuItemBorder => Color.FromArgb(60, 60, 60);
+            public override Color MenuItemBorder => Color.FromArgb(64, 64, 64);
             public override Color MenuBorder => Color.FromArgb(45, 45, 45);
             public override Color ToolStripDropDownBackground => Color.FromArgb(24, 24, 24);
             public override Color ImageMarginGradientBegin => Color.FromArgb(24, 24, 24);
@@ -48,7 +48,10 @@ namespace CleanTubeTurbo
         private readonly Button btnAdBlock;
         private readonly Button btnSponsorBlock;
         private readonly Button btnPin;
+        private readonly Button btnMoreMenu;
+
         private readonly ContextMenuStrip videoResolutionMenu;
+        private readonly ContextMenuStrip moreOptionsMenu;
 
         // Non-blocking bottom download progress bar
         private readonly Panel downloadBar;
@@ -57,7 +60,7 @@ namespace CleanTubeTurbo
         private readonly Button btnOpenFolder;
         private readonly Button btnCancelDownload;
         private CancellationTokenSource? downloadCts;
-        private bool isDownloading = false;
+        private bool isBusyDownloading = false;
 
         private readonly Panel contentHost;
         private readonly List<BrowserTab> tabs = new();
@@ -78,9 +81,9 @@ namespace CleanTubeTurbo
         public MainForm()
         {
             Text = "CleanTube Turbo";
-            Width = 1280;
-            Height = 820;
-            MinimumSize = new Size(840, 520);
+            Width = 1240;
+            Height = 760;
+            MinimumSize = new Size(760, 480);
             StartPosition = FormStartPosition.CenterScreen;
             BackColor = Color.FromArgb(15, 15, 15);
             KeyPreview = true;
@@ -126,26 +129,27 @@ namespace CleanTubeTurbo
             tabFlow.Controls.Add(btnAddTab);
             tabStripPanel.Controls.Add(tabFlow);
 
-            // 2. Slim Toolbar with Dedicated One-Click MP3 & Video Resolution Buttons
+            // 2. Clean, Compact Professional Toolbar (fits comfortably on any laptop screen)
             topBar = new Panel
             {
                 Dock = DockStyle.Top,
-                Height = 36,
+                Height = 38,
                 BackColor = Color.FromArgb(18, 18, 18),
-                Padding = new Padding(6, 4, 6, 4)
+                Padding = new Padding(6, 5, 6, 5)
             };
 
-            btnBack = CreateToolbarButton("◀", "Back (Alt+Left)", 34);
-            btnForward = CreateToolbarButton("▶", "Forward (Alt+Right)", 34);
-            btnReload = CreateToolbarButton("↻", "Reload (F5)", 34);
-            btnHome = CreateToolbarButton("Home", "YouTube Home (Alt+Home)", 54);
-            btnDownloadMp3 = CreateToolbarButton("🎵 MP3", "One-click fast MP3 download (Ctrl+M)", 78, Color.FromArgb(196, 12, 48));
-            btnDownloadVideo = CreateToolbarButton("⬇ Video ▾", "Click to pick resolution & download MP4 (Ctrl+D)", 94, Color.FromArgb(25, 118, 210));
-            btnAdBlock = CreateToolbarButton("AdBlock: ON", "Toggle Ad Blocker", 90, Color.FromArgb(24, 92, 55));
-            btnSponsorBlock = CreateToolbarButton("Sponsor: ON", "Auto-skip in-video sponsors", 92, Color.FromArgb(24, 92, 55));
-            btnPin = CreateToolbarButton("Pin: OFF", "Always on Top (Ctrl+P)", 70);
+            btnBack = CreateToolbarButton("◀", "Back (Alt+Left)", 32);
+            btnForward = CreateToolbarButton("▶", "Forward (Alt+Right)", 32);
+            btnReload = CreateToolbarButton("↻", "Reload (F5)", 32);
+            btnHome = CreateToolbarButton("Home", "YouTube Home (Alt+Home)", 52);
+            btnDownloadMp3 = CreateToolbarButton("🎵 MP3", "One-click fast MP3 download (Ctrl+M)", 76, Color.FromArgb(196, 12, 48));
+            btnDownloadVideo = CreateToolbarButton("⬇ Video ▾", "Select resolution & download MP4 (Ctrl+D)", 92, Color.FromArgb(25, 118, 210));
+            btnAdBlock = CreateToolbarButton("AdBlock: ON", "Toggle Ad Blocker", 86, Color.FromArgb(24, 92, 55));
+            btnSponsorBlock = CreateToolbarButton("Sponsor: ON", "Auto-skip in-video sponsors", 88, Color.FromArgb(24, 92, 55));
+            btnPin = CreateToolbarButton("Pin: OFF", "Always on Top (Ctrl+P)", 68);
+            btnMoreMenu = CreateToolbarButton("⚙", "More tools & updates", 32);
 
-            // Instant Dark Resolution Menu for Video Download
+            // Resolution Dropdown Menu
             videoResolutionMenu = new ContextMenuStrip
             {
                 Renderer = new ToolStripProfessionalRenderer(new DarkMenuColors()),
@@ -164,6 +168,35 @@ namespace CleanTubeTurbo
             videoResolutionMenu.Items.Add(new ToolStripSeparator());
             AddResolutionMenuItem("Best Available Quality (MP4)", new DownloadPreset("Best MP4", false, 0));
 
+            // More Tools Dropdown Menu
+            moreOptionsMenu = new ContextMenuStrip
+            {
+                Renderer = new ToolStripProfessionalRenderer(new DarkMenuColors()),
+                ShowImageMargin = false,
+                BackColor = Color.FromArgb(24, 24, 24),
+                ForeColor = Color.White,
+                Font = new Font("Segoe UI", 9.2f)
+            };
+
+            var itemOpenFolder = new ToolStripMenuItem("Open Downloads Folder") { ForeColor = Color.White };
+            itemOpenFolder.Click += (_, _) => OpenDownloadsFolder();
+
+            var itemPasteDownload = new ToolStripMenuItem("Download Copied Link (MP3)") { ForeColor = Color.White };
+            itemPasteDownload.Click += (_, _) => DownloadFromClipboard(isVideo: false);
+
+            var itemPasteVideo = new ToolStripMenuItem("Download Copied Link (1080p MP4)") { ForeColor = Color.White };
+            itemPasteVideo.Click += (_, _) => DownloadFromClipboard(isVideo: true);
+
+            var itemUpdateEngine = new ToolStripMenuItem("Update Downloader Engine (yt-dlp)") { ForeColor = Color.White };
+            itemUpdateEngine.Click += async (_, _) => await RunEngineUpdateAsync();
+
+            moreOptionsMenu.Items.Add(itemOpenFolder);
+            moreOptionsMenu.Items.Add(new ToolStripSeparator());
+            moreOptionsMenu.Items.Add(itemPasteDownload);
+            moreOptionsMenu.Items.Add(itemPasteVideo);
+            moreOptionsMenu.Items.Add(new ToolStripSeparator());
+            moreOptionsMenu.Items.Add(itemUpdateEngine);
+
             var flow = new FlowLayoutPanel
             {
                 Dock = DockStyle.Fill,
@@ -176,18 +209,18 @@ namespace CleanTubeTurbo
             {
                 btnBack, btnForward, btnReload, btnHome,
                 btnDownloadMp3, btnDownloadVideo,
-                btnAdBlock, btnSponsorBlock, btnPin
+                btnAdBlock, btnSponsorBlock, btnPin, btnMoreMenu
             });
 
             topBar.Controls.Add(flow);
 
-            // 3. Non-Blocking Bottom Download Status Bar (hidden until a download starts)
+            // 3. Non-Blocking Bottom Download Progress Bar
             downloadBar = new Panel
             {
                 Dock = DockStyle.Bottom,
-                Height = 34,
+                Height = 36,
                 BackColor = Color.FromArgb(20, 20, 20),
-                Padding = new Padding(10, 4, 10, 4),
+                Padding = new Padding(10, 5, 10, 5),
                 Visible = false
             };
 
@@ -204,30 +237,22 @@ namespace CleanTubeTurbo
             dlProgressBar = new ProgressBar
             {
                 Dock = DockStyle.Right,
-                Width = 180,
+                Width = 170,
                 Minimum = 0,
                 Maximum = 100,
                 Value = 0,
                 Style = ProgressBarStyle.Continuous
             };
 
-            btnOpenFolder = CreateToolbarButton("Open Folder", "Open Downloads\\CleanTube", 92, Color.FromArgb(40, 40, 40));
+            btnOpenFolder = CreateToolbarButton("Open Folder", "Open Downloads\\CleanTube", 90, Color.FromArgb(40, 40, 40));
             btnOpenFolder.Dock = DockStyle.Right;
-            btnOpenFolder.Click += (_, _) =>
-            {
-                try
-                {
-                    Directory.CreateDirectory(VideoDownloader.DownloadsDir);
-                    Process.Start(new ProcessStartInfo("explorer.exe", VideoDownloader.DownloadsDir) { UseShellExecute = true });
-                }
-                catch { }
-            };
+            btnOpenFolder.Click += (_, _) => OpenDownloadsFolder();
 
-            btnCancelDownload = CreateToolbarButton("✕", "Cancel / Hide", 30, Color.FromArgb(80, 28, 28));
+            btnCancelDownload = CreateToolbarButton("✕", "Cancel / Dismiss", 30, Color.FromArgb(85, 28, 28));
             btnCancelDownload.Dock = DockStyle.Right;
             btnCancelDownload.Click += (_, _) =>
             {
-                if (isDownloading)
+                if (isBusyDownloading)
                 {
                     downloadCts?.Cancel();
                 }
@@ -257,7 +282,6 @@ namespace CleanTubeTurbo
             WireEvents();
             Load += async (_, _) =>
             {
-                // Silently prepare yt-dlp + FFmpeg in background so first download is instant
                 VideoDownloader.PrewarmToolsInBackground();
                 await InitializeFirstTabAsync();
             };
@@ -265,12 +289,34 @@ namespace CleanTubeTurbo
 
         private void AddResolutionMenuItem(string label, DownloadPreset preset)
         {
-            var item = new ToolStripMenuItem(label)
-            {
-                ForeColor = Color.White
-            };
+            var item = new ToolStripMenuItem(label) { ForeColor = Color.White };
             item.Click += (_, _) => StartActiveTabDownload(preset);
             videoResolutionMenu.Items.Add(item);
+        }
+
+        private static void OpenDownloadsFolder()
+        {
+            try
+            {
+                Directory.CreateDirectory(VideoDownloader.DownloadsDir);
+                Process.Start(new ProcessStartInfo("explorer.exe", VideoDownloader.DownloadsDir) { UseShellExecute = true });
+            }
+            catch { }
+        }
+
+        private void DownloadFromClipboard(bool isVideo)
+        {
+            string clip = Clipboard.ContainsText() ? Clipboard.GetText().Trim() : "";
+            if (!IsYouTubeVideoUrl(clip))
+            {
+                MessageBox.Show("Copy a YouTube video link first, then try again.", "CleanTube Turbo",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            var preset = isVideo
+                ? new DownloadPreset("1080p", false, 1080)
+                : new DownloadPreset("MP3", true, 0, "2");
+            _ = RunBackgroundDownloadAsync(clip, preset);
         }
 
         private void EnableDarkTitleBar()
@@ -293,9 +339,9 @@ namespace CleanTubeTurbo
                 FlatStyle = FlatStyle.Flat,
                 BackColor = backColor ?? Color.FromArgb(34, 34, 34),
                 ForeColor = Color.White,
-                Font = new Font("Segoe UI", 8.5f, backColor.HasValue ? FontStyle.Bold : FontStyle.Regular),
+                Font = new Font("Segoe UI", 8.4f, backColor.HasValue ? FontStyle.Bold : FontStyle.Regular),
                 Cursor = Cursors.Hand,
-                Margin = new Padding(0, 0, 6, 0),
+                Margin = new Padding(0, 0, 5, 0),
                 TabStop = false
             };
             btn.FlatAppearance.BorderSize = 0;
@@ -324,22 +370,23 @@ namespace CleanTubeTurbo
             btnReload.Click += (_, _) => activeTab?.WebView.CoreWebView2?.Reload();
             btnHome.Click += (_, _) => activeTab?.WebView.CoreWebView2?.Navigate("https://www.youtube.com");
 
-            // One-click instant MP3 download
             btnDownloadMp3.Click += (_, _) =>
                 StartActiveTabDownload(new DownloadPreset("MP3", true, 0, "2"));
 
-            // One-click Video resolution dropdown
             btnDownloadVideo.Click += (_, _) =>
             {
                 string url = activeTab?.WebView.CoreWebView2?.Source ?? "";
                 if (!IsYouTubeVideoUrl(url))
                 {
-                    MessageBox.Show("Open a YouTube video first to choose a resolution.", "CleanTube Turbo",
+                    MessageBox.Show("Open a YouTube video first to select a resolution.", "CleanTube Turbo",
                         MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return;
                 }
                 videoResolutionMenu.Show(btnDownloadVideo, new Point(0, btnDownloadVideo.Height));
             };
+
+            btnMoreMenu.Click += (_, _) =>
+                moreOptionsMenu.Show(btnMoreMenu, new Point(0, btnMoreMenu.Height));
 
             btnAdBlock.Click += async (_, _) =>
             {
@@ -440,19 +487,19 @@ namespace CleanTubeTurbo
 
         private async Task RunBackgroundDownloadAsync(string url, DownloadPreset preset)
         {
-            if (isDownloading)
+            if (isBusyDownloading)
             {
-                MessageBox.Show("A download is already running. Wait for it to finish or click ✕ to cancel.", "CleanTube Turbo",
-                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show("A download or setup task is currently running. Wait for it to finish or click ✕ to cancel.",
+                    "CleanTube Turbo", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
 
             downloadCts?.Dispose();
             downloadCts = new CancellationTokenSource();
-            isDownloading = true;
+            isBusyDownloading = true;
             downloadBar.Visible = true;
             dlProgressBar.Value = 0;
-            lblDownloadStatus.Text = $"Starting {preset.Label} download...";
+            lblDownloadStatus.Text = $"Preparing {preset.Label}...";
 
             try
             {
@@ -484,12 +531,60 @@ namespace CleanTubeTurbo
             {
                 if (!IsDisposed)
                 {
-                    lblDownloadStatus.Text = "Download error: " + ex.Message;
+                    lblDownloadStatus.Text = "Error: " + ex.Message;
                 }
             }
             finally
             {
-                isDownloading = false;
+                isBusyDownloading = false;
+            }
+        }
+
+        private async Task RunEngineUpdateAsync()
+        {
+            if (isBusyDownloading) return;
+
+            downloadCts?.Dispose();
+            downloadCts = new CancellationTokenSource();
+            isBusyDownloading = true;
+            downloadBar.Visible = true;
+            dlProgressBar.Style = ProgressBarStyle.Marquee;
+            lblDownloadStatus.Text = "Updating yt-dlp engine...";
+
+            try
+            {
+                string msg = await VideoDownloader.UpdateEngineAsync((status, pct) =>
+                {
+                    if (!IsDisposed)
+                    {
+                        BeginInvoke(() =>
+                        {
+                            dlProgressBar.Style = ProgressBarStyle.Continuous;
+                            dlProgressBar.Value = Math.Clamp(pct, 0, 100);
+                            lblDownloadStatus.Text = status;
+                        });
+                    }
+                }, downloadCts.Token);
+
+                if (!IsDisposed)
+                {
+                    dlProgressBar.Style = ProgressBarStyle.Continuous;
+                    dlProgressBar.Value = 100;
+                    lblDownloadStatus.Text = msg;
+                }
+            }
+            catch (Exception ex)
+            {
+                if (!IsDisposed)
+                {
+                    dlProgressBar.Style = ProgressBarStyle.Continuous;
+                    dlProgressBar.Value = 0;
+                    lblDownloadStatus.Text = "Update error: " + ex.Message;
+                }
+            }
+            finally
+            {
+                isBusyDownloading = false;
             }
         }
 
@@ -535,7 +630,7 @@ namespace CleanTubeTurbo
                 }
                 topBar.Visible = true;
                 tabStripPanel.Visible = true;
-                if (isDownloading) downloadBar.Visible = true;
+                if (isBusyDownloading) downloadBar.Visible = true;
             }
         }
 
@@ -582,7 +677,7 @@ namespace CleanTubeTurbo
 
             var headerPanel = new Panel
             {
-                Width = 178,
+                Width = 176,
                 Height = 29,
                 BackColor = Color.FromArgb(24, 24, 24),
                 Margin = new Padding(0, 1, 4, 0),
@@ -733,7 +828,6 @@ namespace CleanTubeTurbo
                 }
             };
 
-            // Right-click any video: Open in New Tab / Instant MP3 / Download 1080p / 720p
             core.ContextMenuRequested += (_, args) =>
             {
                 string? linkUri = args.ContextMenuTarget.HasLinkUri ? args.ContextMenuTarget.LinkUri : null;
@@ -755,7 +849,7 @@ namespace CleanTubeTurbo
                     if (IsYouTubeVideoUrl(linkUri))
                     {
                         var mp3Item = core.Environment.CreateContextMenuItem(
-                            "Download MP3 (Instant)", null, CoreWebView2ContextMenuItemKind.Command);
+                            "Download MP3 (One-Click)", null, CoreWebView2ContextMenuItemKind.Command);
                         mp3Item.CustomItemSelected += (_, _) =>
                             _ = RunBackgroundDownloadAsync(linkUri, new DownloadPreset("MP3", true, 0, "2"));
 
@@ -764,8 +858,14 @@ namespace CleanTubeTurbo
                         hdItem.CustomItemSelected += (_, _) =>
                             _ = RunBackgroundDownloadAsync(linkUri, new DownloadPreset("1080p", false, 1080));
 
+                        var hd720Item = core.Environment.CreateContextMenuItem(
+                            "Download 720p MP4", null, CoreWebView2ContextMenuItemKind.Command);
+                        hd720Item.CustomItemSelected += (_, _) =>
+                            _ = RunBackgroundDownloadAsync(linkUri, new DownloadPreset("720p HD", false, 720));
+
                         args.MenuItems.Insert(2, mp3Item);
                         args.MenuItems.Insert(3, hdItem);
+                        args.MenuItems.Insert(4, hd720Item);
                     }
                 }
             };

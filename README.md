@@ -1,17 +1,14 @@
-# CleanTube Turbo for Windows — v4 (Fast One-Click Downloader)
+# CleanTube Turbo for Windows — v5
 
-A native, superfast Windows YouTube player built with **C# (.NET 10) + Microsoft Edge WebView2**—with **Multi-Tab Browsing** and a **High-Speed One-Click MP3 & Video Downloader**.
+A clean, fast native Windows YouTube player built with **C# (.NET 10) + Microsoft Edge WebView2**—featuring **Multi-Tab Browsing** and a **High-Speed One-Click MP3 & Video Downloader**.
 
-## What's New in v4
-- **One-Click `🎵 MP3` Button:** Click once (or press `Ctrl+M`) to immediately download MP3 in the background—no popup dialog.
-- **One-Click `⬇ Video ▾` Button:** Click once (or press `Ctrl+D`) to open an instant resolution menu (`360p`, `480p`, `720p HD`, `1080p Full HD`, `1440p 2K`, `2160p 4K`, `Best MP4`). Pick a resolution and it downloads immediately.
-- **Much Faster Downloads:**
-  - Uses `--concurrent-fragments 16` and `--http-chunk-size 10M` to bypass YouTube's single-stream throttling.
-  - Prefers native `mp4 + m4a` streams so FFmpeg merges instantly without slow re-encoding.
-  - Pre-downloads `yt-dlp` and `FFmpeg` silently in the background on app launch.
-- **Non-Blocking Bottom Progress Bar:** Keep watching or switching tabs while downloads run, with live speed, **Open Folder**, and **Cancel**.
+## What Was Fixed in v5
+1. **Added Deno JavaScript Runtime (`deno.exe`):** Required by `yt-dlp` for YouTube's EJS player challenges so downloads start reliably without HTTP 403 errors or throttling.
+2. **Parallel Lightweight Tool Setup:** Downloads `yt-dlp.exe`, `deno.exe`, and the compact `ffmpeg-release-essentials.zip` in parallel with real-time progress instead of stalling on a 140 MB archive.
+3. **Removed Throttling Flags & Cleaned URLs:** Strips playlist/radio parameters before extraction, uses `--concurrent-fragments 8` without forced `--http-chunk-size` splits, and uses all CPU threads (`-threads 0`) for instant MP3 conversion.
+4. **Compact Laptop-Friendly Toolbar:** Fits cleanly on 1366×768 and 1920×1080 laptop screens with one-click **`🎵 MP3`**, **`⬇ Video ▾`** resolution menu, and **`⚙`** tools menu.
 
-## How to Build on GitHub (Free)
-1. Upload all files from this ZIP (including `.github/workflows/build-windows.yml`) to your GitHub repository.
-2. Open the **Actions** tab and wait for **Build CleanTube Turbo (Windows)** to finish.
-3. Download **CleanTubeTurbo-Windows** from **Artifacts**, unzip it, and run `CleanTubeTurbo.exe`.
+## How to Build on GitHub
+1. Make sure no old `.cs` files (such as `DownloadDialog.cs`) remain in your repository.
+2. Upload all 7 files from this ZIP (including `.github/workflows/build-windows.yml`).
+3. Open the **Actions** tab and download **CleanTubeTurbo-Windows** once the green checkmark appears.
